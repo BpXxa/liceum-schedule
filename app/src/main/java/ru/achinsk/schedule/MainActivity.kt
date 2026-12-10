@@ -30,7 +30,7 @@ class MainActivity : AppCompatActivity() {
     private fun loadScheduleInBackground() {
         thread {
             try {
-                val baseUrl = "https://nikasoft.ru"
+                val baseUrl = "https://raspisanie.nikasoft.ru/"
                 val html = fetchText(baseUrl + "95807346.html")
 
                 // Ищем подключенные JS-файлы с данными внутри HTML страницы НИКА
