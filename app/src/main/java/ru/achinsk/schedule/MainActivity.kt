@@ -26,8 +26,6 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(uiWebView)
         uiWebView.loadUrl("file:///android_asset/index.html")
-
-        loadSchedule(forceRefresh = false)
     }
 
     inner class AppBridge {
@@ -59,13 +57,20 @@ class MainActivity : AppCompatActivity() {
 
         thread {
             try {
-                val baseUrl = "https://" + "raspisanie." + "nikasoft.ru/"
+                val baseUrl = "http://nikasoft.ru"
                 val html = fetchText(baseUrl + "95807346.html?t=" + System.currentTimeMillis())
 
-                val dataSrcRegex = Regex("""src=["']([^"']*nika_data[^"']*\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
+                // Ищем скрипт вида 95807346_data_...js или любой .js с данными
+                val dataSrcRegex = Regex("""src=["']([^"']*(?:95807346|data)[^"']*\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
                 val match = dataSrcRegex.find(html)
-                val dataRelUrl = match?.groupValues?.get(1) ?: "nika_data.js"
-                val dataFullUrl = if (dataRelUrl.startsWith("http")) dataRelUrl else baseUrl + dataRelUrl.removePrefix("/")
+                    ?: throw Exception("Файл данных не найден в HTML")
+
+                val dataRelUrl = match.groupValues[1]
+                val dataFullUrl = when {
+                    dataRelUrl.startsWith("http") -> dataRelUrl
+                    dataRelUrl.startsWith("//") -> "http:$dataRelUrl"
+                    else -> baseUrl + dataRelUrl.removePrefix("/")
+                }
 
                 val rawJs = fetchText(dataFullUrl)
 
