@@ -234,3 +234,170 @@
       }
       return null;
     }
+    function getDayLessons(dayNum) {
+      if (!rawData) return [];
+      const dayInfo = weekDates[dayNum] || {};
+      const periodId = dayInfo.period || activePeriod;
+      const dateFull = dayInfo.full || "";
+
+      const sched = (rawData.CLASS_SCHEDULE && periodId && rawData.CLASS_SCHEDULE[periodId])
+        ? (rawData.CLASS_SCHEDULE[periodId][currentClassId] || {})
+        : {};
+
+      const exByDate = (rawData.CLASS_EXCHANGE && rawData.CLASS_EXCHANGE[currentClassId] && dateFull)
+        ? (rawData.CLASS_EXCHANGE[currentClassId][dateFull] || {})
+        : {};
+
+      const lessonNums = new Set();
+
+      Object.keys(sched).forEach(function(k) {
+        const code = Number(k);
+        const d = Math.floor(code / 100);
+        const num = code % 100;
+        if (d === dayNum && num > 0) lessonNums.add(num);
+      });
+
+      Object.keys(exByDate).forEach(function(k) {
+        const num = Number(k);
+        if (num > 0) lessonNums.add(num);
+      });
+
+      const sortedNums = Array.from(lessonNums).sort(function(a, b) { return a - b; });
+      return sortedNums.map(function(num) {
+        const schedKey = String(dayNum * 100 + num);
+        const baseItem = sched[schedKey];
+        const exItem = exByDate[String(num)] || exByDate[num];
+        return buildLessonRows(num, baseItem, exItem);
+      }).filter(function(item) { return item.rows.length > 0; });
+    }
+
+    function buildLessonRows(num, baseItem, exItem) {
+      const subjects = rawData.SUBJECTS || {};
+      const teachers = rawData.TEACHERS || {};
+      const rooms = rawData.ROOMS || {};
+      const groups = rawData.CLASSGROUPS || {};
+
+      function parseEntry(entry, isSub) {
+        if (!entry) return [];
+        const sArr = Array.isArray(entry.s) ? entry.s : (entry.s ? [entry.s] : []);
+        const tArr = Array.isArray(entry.t) ? entry.t : (entry.t ? [entry.t] : []);
+        const rArr = Array.isArray(entry.r) ? entry.r : (entry.r ? [entry.r] : []);
+        const gArr = Array.isArray(entry.g) ? entry.g : (entry.g ? [entry.g] : []);
+
+        if (isSub && (sArr.length === 0 || sArr[0] === "F")) {
+          return [{ subject: "Урок отменён", teacher: "", room: "—", group: "", isSub: false, isCancel: true }];
+        }
+
+        const rows = [];
+        sArr.forEach(function(sId, idx) {
+          if (!sId) return;
+          rows.push({
+            subject: subjects[sId] || "Предмет",
+            teacher: teachers[tArr[idx]] || "",
+            room: (rArr[idx] && rooms[rArr[idx]]) ? rooms[rArr[idx]] : "—",
+            group: (gArr[idx] !== undefined && gArr[idx] !== "" && groups[gArr[idx]]) ? groups[gArr[idx]] : "",
+            isSub: isSub,
+            isCancel: false
+          });
+        });
+        return rows;
+      }
+
+      if (exItem !== undefined) {
+        const subRows = parseEntry(exItem, true);
+        if (subRows.length === 1 && subRows[0].isCancel && baseItem) {
+          const orig = parseEntry(baseItem, false).map(function(r) {
+            return Object.assign({}, r, { isCancel: true });
+          });
+          return { num: num, rows: orig, hasSub: true, isCancel: true };
+        }
+        return {
+          num: num,
+          rows: subRows,
+          hasSub: true,
+          isCancel: subRows.every(function(r) { return r.isCancel; })
+        };
+      }
+
+      return { num: num, rows: parseEntry(baseItem, false), hasSub: false, isCancel: false };
+    }
+
+    function renderAll() {
+      renderDaysBar();
+      renderLessons();
+    }
+
+    function renderDaysBar() {
+      const bar = document.getElementById("daysBar");
+      let html = "";
+
+      for (let d = 1; d <= 5; d++) {
+        const dayLessons = getDayLessons(d);
+        const hasEx = dayLessons.some(function(l) { return l.hasSub; });
+        const activeCls = d === currentDay ? "active" : "";
+        const exCls = hasEx ? "has-ex" : "";
+        const dateLabel = (weekDates[d] && weekDates[d].short) ? weekDates[d].short : d;
+        html += '<div class="day-btn ' + activeCls + ' ' + exCls + '" onclick="selectDay(' + d + ')">' +
+          '<span>' + DAY_NAMES[d - 1] + '</span>' +
+          '<strong>' + dateLabel + '</strong>' +
+          '<div class="dot"></div>' +
+        '</div>';
+      }
+      bar.innerHTML = html;
+    }
+
+    function selectDay(d) {
+      currentDay = d;
+      renderAll();
+    }
+
+    function renderLessons() {
+      const list = document.getElementById("lessonsList");
+      const lessons = getDayLessons(currentDay);
+      const times = rawData.LESSON_TIMES || {};
+
+      if (!lessons.length) {
+        list.innerHTML = '<div class="empty">На этот день уроков нет 🎉</div>';
+        return;
+      }
+
+      let html = "";
+      lessons.forEach(function(lesson, idx) {
+        const tArr = times[lesson.num] || times[String(lesson.num)] || ["", ""];
+        const startT = tArr[0] || "";
+        const endT = tArr[1] || "";
+        const cardCls = lesson.isCancel ? "cancel" : (lesson.hasSub ? "sub" : "");
+
+        const rowsHtml = lesson.rows.map(function(r) {
+          return '<div class="row">' +
+            '<div>' +
+              '<div class="subject">' +
+                (r.group ? '<span class="tag tag-group">' + r.group + '</span>' : '') +
+                r.subject +
+                (r.isSub ? '<span class="tag tag-sub">Замена</span>' : '') +
+                (r.isCancel ? '<span class="tag tag-cancel">Отмена</span>' : '') +
+              '</div>' +
+              (r.teacher ? '<div class="teacher">' + r.teacher + '</div>' : '') +
+            '</div>' +
+            '<div class="room">' + r.room + '</div>' +
+          '</div>';
+        }).join('<div class="divider"></div>');
+
+        html += '<div class="card ' + cardCls + '">' +
+          '<div class="time-col">' +
+            '<div class="lesson-num">' + lesson.num + '</div>' +
+            '<div class="time">' + startT + '<br>' + endT + '</div>' +
+          '</div>' +
+          '<div class="info-col">' + rowsHtml + '</div>' +
+        '</div>';
+
+        if (idx < lessons.length - 1 && BREAKS[lesson.num]) {
+          html += '<div class="break">' + BREAKS[lesson.num] + '</div>';
+        }
+      });
+
+      list.innerHTML = html;
+    }
+  </script>
+</body>
+</html>
