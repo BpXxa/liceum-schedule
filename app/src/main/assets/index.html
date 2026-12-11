@@ -8,39 +8,75 @@
       --bg: #f3f5f9;
       --card: #ffffff;
       --text: #1a1d24;
-      --muted: #6b7280;
+      --muted: #64748b;
       --primary: #2563eb;
       --primary-soft: #eff6ff;
+      --primary-border: #dbeafe;
+      --day-bg: #f1f5f9;
+      --day-border: #cbd5e1;
+      --day-span: #475569;
+      --day-strong: #0f172a;
       --sub-bg: #fffbeb;
       --sub-border: #f59e0b;
+      --sub-tag-bg: #fef3c7;
       --sub-text: #b45309;
+      --sub-room-bg: #fde68a;
+      --sub-room-text: #92400e;
       --cancel-bg: #f8fafc;
+      --cancel-tag-bg: #e5e7eb;
+      --cancel-tag-text: #4b5563;
       --border: #e5e7eb;
     }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --primary: #3b82f6;
+        --primary-soft: #172554;
+        --primary-border: #1d4ed8;
+        --day-bg: #0f172a;
+        --day-border: #334155;
+        --day-span: #94a3b8;
+        --day-strong: #f8fafc;
+        --sub-bg: #292011;
+        --sub-border: #f59e0b;
+        --sub-tag-bg: #451a03;
+        --sub-text: #fbbf24;
+        --sub-room-bg: #78350f;
+        --sub-room-text: #fef3c7;
+        --cancel-bg: #162032;
+        --cancel-tag-bg: #334155;
+        --cancel-tag-text: #cbd5e1;
+        --border: #334155;
+      }
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
     body { background: var(--bg); color: var(--text); padding: 12px; padding-bottom: 32px; }
 
-    .header { background: var(--card); border-radius: 18px; padding: 14px 16px; box-shadow: 0 2px 10px rgba(0,0,0,0.04); margin-bottom: 12px; position: sticky; top: 8px; z-index: 10; }
+    .header { background: var(--card); border-radius: 18px; padding: 14px 16px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); margin-bottom: 12px; position: sticky; top: 8px; z-index: 10; }
     .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
-    .class-select { font-size: 19px; font-weight: 700; color: var(--text); background: var(--primary-soft); border: 1px solid #dbeafe; border-radius: 12px; padding: 6px 12px; outline: none; }
+    .class-select { font-size: 19px; font-weight: 700; color: var(--text); background: var(--primary-soft); border: 1px solid var(--primary-border); border-radius: 12px; padding: 6px 12px; outline: none; }
     .right-tools { display: flex; align-items: center; gap: 6px; }
     .badge-update { font-size: 11px; color: var(--muted); background: var(--bg); padding: 5px 8px; border-radius: 8px; text-align: right; line-height: 1.2; }
     .refresh-btn { border: none; background: var(--primary-soft); color: var(--primary); font-size: 16px; width: 32px; height: 32px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 
     .days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
-    .day-btn { border: 1.5px solid #cbd5e1; background: #f1f5f9; border-radius: 13px; padding: 8px 0; text-align: center; cursor: pointer; transition: 0.15s; }
-    .day-btn span { display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 1px; }
-    .day-btn strong { font-size: 14px; font-weight: 700; color: #0f172a; }
-    .day-btn.has-ex { background: #fffbeb; border-color: #fcd34d; }
-    .day-btn.active { background: var(--primary); border-color: var(--primary); box-shadow: 0 3px 8px rgba(37, 99, 235, 0.28); }
+    .day-btn { border: 1.5px solid var(--day-border); background: var(--day-bg); border-radius: 13px; padding: 8px 0; text-align: center; cursor: pointer; transition: 0.15s; }
+    .day-btn span { display: block; font-size: 11px; font-weight: 600; color: var(--day-span); margin-bottom: 1px; }
+    .day-btn strong { font-size: 14px; font-weight: 700; color: var(--day-strong); }
+    .day-btn.has-ex { background: var(--sub-bg); border-color: var(--sub-border); }
+    .day-btn.active { background: var(--primary); border-color: var(--primary); box-shadow: 0 3px 8px rgba(37, 99, 235, 0.3); }
     .day-btn.active span, .day-btn.active strong { color: #fff; }
-    .dot { width: 6px; height: 6px; background: #f59e0b; border-radius: 50%; margin: 4px auto 0; opacity: 0; }
+    .dot { width: 6px; height: 6px; background: var(--sub-border); border-radius: 50%; margin: 4px auto 0; opacity: 0; }
     .day-btn.has-ex .dot { opacity: 1; }
     .day-btn.active .dot { background: #fff; }
 
-
     .list { display: flex; flex-direction: column; gap: 8px; }
-    .card { background: var(--card); border-radius: 15px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.03); border-left: 4px solid transparent; }
+    .card { background: var(--card); border-radius: 15px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); border-left: 4px solid transparent; }
     .card.sub { background: var(--sub-bg); border-left-color: var(--sub-border); }
     .card.cancel { background: var(--cancel-bg); opacity: 0.65; }
 
@@ -58,15 +94,16 @@
 
     .tag { display: inline-block; font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 6px; margin-right: 4px; vertical-align: middle; }
     .tag-group { background: var(--primary-soft); color: var(--primary); }
-    .tag-sub { background: #fef3c7; color: var(--sub-text); margin-left: 4px; margin-right: 0; }
-    .tag-cancel { background: #e5e7eb; color: #4b5563; margin-left: 4px; }
+    .tag-sub { background: var(--sub-tag-bg); color: var(--sub-text); margin-left: 4px; margin-right: 0; }
+    .tag-cancel { background: var(--cancel-tag-bg); color: var(--cancel-tag-text); margin-left: 4px; }
 
     .room { background: var(--bg); font-weight: 700; font-size: 13px; padding: 6px 10px; border-radius: 10px; min-width: 50px; text-align: center; white-space: nowrap; }
-    .sub .room { background: #fde68a; color: #92400e; }
+    .sub .room { background: var(--sub-room-bg); color: var(--sub-room-text); }
 
     .break { text-align: center; font-size: 11px; color: var(--muted); padding: 2px 0; }
     .empty { text-align: center; padding: 40px 16px; color: var(--muted); font-size: 15px; background: var(--card); border-radius: 16px; }
   </style>
+
 </head>
 <body>
   <div class="header">
