@@ -36,8 +36,18 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun saveSelectedClass(classId: String) {
+            val prefs = getSharedPreferences("nika_prefs", Context.MODE_PRIVATE)
+            val schoolId = prefs.getString("school_id", "") ?: ""
+            prefs.edit().putString("selected_class_$schoolId", classId).apply()
+        }
+
+        @JavascriptInterface
+        fun saveSchoolId(rawInput: String) {
+            val cleanId = rawInput.filter { it.isDigit() }
+            if (cleanId.isEmpty()) return
             getSharedPreferences("nika_prefs", Context.MODE_PRIVATE)
-                .edit().putString("selected_class", classId).apply()
+                .edit().putString("school_id", cleanId).apply()
+            loadSchedule(forceRefresh = true)
         }
 
         @JavascriptInterface
@@ -48,24 +58,32 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadSchedule(forceRefresh: Boolean) {
         val prefs = getSharedPreferences("nika_prefs", Context.MODE_PRIVATE)
-        val cachedJson = prefs.getString("nika_json", null)
-        val savedClass = prefs.getString("selected_class", "") ?: ""
+        val schoolId = prefs.getString("school_id", "") ?: ""
+
+        if (schoolId.isEmpty()) {
+            runOnUiThread {
+                uiWebView.evaluateJavascript("askSchoolId('')", null)
+            }
+            return
+        }
+
+        val cachedJson = prefs.getString("nika_json_$schoolId", null)
+        val savedClass = prefs.getString("selected_class_$schoolId", "") ?: ""
 
         if (!forceRefresh && cachedJson != null) {
-            sendDataToUi(cachedJson, savedClass, "Из кэша...")
+            sendDataToUi(cachedJson, savedClass, schoolId, "Из кэша...")
         }
 
         thread {
             try {
-                val baseUrl = "https://raspisanie.nikasoft.ru/"
-                val html = fetchText(baseUrl + "95807346.html?t=" + System.currentTimeMillis())
+                val baseUrl = "https://" + "raspisanie." + "nikasoft.ru/"
+                val html = fetchText("$baseUrl$schoolId.html?t=" + System.currentTimeMillis())
 
-                // Находим подключённый .js файл с данными школы на странице 95807346.html
                 val dataSrcRegex = Regex("""<script[^>]+src=["']([^"']+\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
                 val scripts = dataSrcRegex.findAll(html).map { it.groupValues[1] }.toList()
-                val dataRelUrl = scripts.firstOrNull { it.contains("95807346") || it.contains("data", ignoreCase = true) }
+                val dataRelUrl = scripts.firstOrNull { it.contains(schoolId) || it.contains("data", ignoreCase = true) }
                     ?: scripts.firstOrNull()
-                    ?: throw Exception("JS-файл не найден на странице")
+                    ?: throw Exception("Школа №$schoolId не найдена")
 
                 val dataFullUrl = when {
                     dataRelUrl.startsWith("http") -> dataRelUrl
@@ -77,12 +95,12 @@ class MainActivity : AppCompatActivity() {
 
                 val startIndex = rawJs.indexOf('{')
                 val endIndex = rawJs.lastIndexOf('}')
-                if (startIndex == -1 || endIndex == -1) throw Exception("В файле $dataRelUrl нет JSON")
+                if (startIndex == -1 || endIndex == -1) throw Exception("Ошибка формата данных")
 
                 val pureJson = rawJs.substring(startIndex, endIndex + 1)
 
-                prefs.edit().putString("nika_json", pureJson).apply()
-                sendDataToUi(pureJson, savedClass, "Актуально")
+                prefs.edit().putString("nika_json_$schoolId", pureJson).apply()
+                sendDataToUi(pureJson, savedClass, schoolId, "Актуально")
             } catch (e: Exception) {
                 val statusMsg = if (cachedJson != null) "Офлайн (кэш)" else "Ошибка: ${e.message}"
                 runOnUiThread {
@@ -92,12 +110,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun sendDataToUi(jsonStr: String, classId: String, status: String) {
+    private fun sendDataToUi(jsonStr: String, classId: String, schoolId: String, status: String) {
         val safeJson = JSONObject.quote(jsonStr)
         val safeClass = JSONObject.quote(classId)
+        val safeSchool = JSONObject.quote(schoolId)
         val safeStatus = JSONObject.quote(status)
         runOnUiThread {
-            uiWebView.evaluateJavascript("initApp($safeJson, $safeClass, $safeStatus)", null)
+            uiWebView.evaluateJavascript("initApp($safeJson, $safeClass, $safeStatus, $safeSchool)", null)
         }
     }
 
