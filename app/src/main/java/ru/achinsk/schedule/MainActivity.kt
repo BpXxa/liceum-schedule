@@ -1,7 +1,9 @@
 package ru.achinsk.schedule
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.os.Bundle
+import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
@@ -19,98 +21,85 @@ class MainActivity : AppCompatActivity() {
 
         uiWebView = WebView(this).apply {
             settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            addJavascriptInterface(AppBridge(), "AndroidApp")
         }
         setContentView(uiWebView)
-        uiWebView.loadDataWithBaseURL(null, getAppHtml(), "text/html", "UTF-8", null)
+        uiWebView.loadUrl("file:///android_asset/index.html")
 
-        // Загружаем данные в легком фоновом потоке без второго WebView
-        loadScheduleInBackground()
+        loadSchedule(forceRefresh = false)
     }
 
-    private fun loadScheduleInBackground() {
+    inner class AppBridge {
+        @JavascriptInterface
+        fun refresh() {
+            loadSchedule(forceRefresh = true)
+        }
+
+        @JavascriptInterface
+        fun saveSelectedClass(classId: String) {
+            getSharedPreferences("nika_prefs", Context.MODE_PRIVATE)
+                .edit().putString("selected_class", classId).apply()
+        }
+
+        @JavascriptInterface
+        fun onPageReady() {
+            loadSchedule(forceRefresh = false)
+        }
+    }
+
+    private fun loadSchedule(forceRefresh: Boolean) {
+        val prefs = getSharedPreferences("nika_prefs", Context.MODE_PRIVATE)
+        val cachedJson = prefs.getString("nika_json", null)
+        val savedClass = prefs.getString("selected_class", "030") ?: "030"
+
+        if (!forceRefresh && cachedJson != null) {
+            sendDataToUi(cachedJson, savedClass, "Из кэша...")
+        }
+
         thread {
             try {
-                val baseUrl = "https://raspisanie.nikasoft.ru/"
-                val html = fetchText(baseUrl + "95807346.html")
+                val baseUrl = "https://" + "raspisanie." + "nikasoft.ru/"
+                val html = fetchText(baseUrl + "95807346.html?t=" + System.currentTimeMillis())
 
-                // Ищем подключенные JS-файлы с данными внутри HTML страницы НИКА
-                val scriptRegex = Regex("""<script[^>]+src=["']([^"']+\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
-                val scripts = scriptRegex.findAll(html).map { it.groupValues[1] }.toList()
+                val dataSrcRegex = Regex("""src=["']([^"']*nika_data[^"']*\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
+                val match = dataSrcRegex.find(html)
+                val dataRelUrl = match?.groupValues?.get(1) ?: "nika_data.js"
+                val dataFullUrl = if (dataRelUrl.startsWith("http")) dataRelUrl else baseUrl + dataRelUrl.removePrefix("/")
 
-                var foundData = ""
-                var foundFileName = ""
+                val rawJs = fetchText(dataFullUrl)
 
-                for (src in scripts) {
-                    val fullUrl = if (src.startsWith("http")) src else baseUrl + src.removePrefix("/")
-                    // Пропускаем стандартные библиотеки (jquery и т.п.), ищем файл данных
-                    val content = fetchText(fullUrl)
-                    if (content.contains("CLASSES") || content.contains("LESSONS") || content.contains("TEACHERS")) {
-                        foundData = content.take(4000) // Берем начало файла для анализа структуры
-                        foundFileName = src
-                        break
-                    }
-                }
+                val startIndex = rawJs.indexOf('{')
+                val endIndex = rawJs.lastIndexOf('}')
+                if (startIndex == -1 || endIndex == -1) throw Exception("Ошибка формата данных")
 
-                val resultMsg = if (foundData.isNotEmpty()) {
-                    "Файл данных: $foundFileName\n\n$foundData"
-                } else {
-                    "HTML загружен (${html.length} байт). Найденные скрипты:\n" + scripts.joinToString("\n")
-                }
+                val pureJson = rawJs.substring(startIndex, endIndex + 1)
 
-                val safeJson = JSONObject.quote(resultMsg)
-                runOnUiThread {
-                    uiWebView.evaluateJavascript("showResult($safeJson)", null)
-                }
+                prefs.edit().putString("nika_json", pureJson).apply()
+                sendDataToUi(pureJson, savedClass, "Актуально")
             } catch (e: Exception) {
-                val err = JSONObject.quote("Ошибка сети: ${e.message}")
+                val statusMsg = if (cachedJson != null) "Офлайн (кэш)" else "Ошибка: ${e.message}"
                 runOnUiThread {
-                    uiWebView.evaluateJavascript("showResult($err)", null)
+                    uiWebView.evaluateJavascript("setStatus(${JSONObject.quote(statusMsg)})", null)
                 }
             }
+        }
+    }
+
+    private fun sendDataToUi(jsonStr: String, classId: String, status: String) {
+        val safeJson = JSONObject.quote(jsonStr)
+        val safeClass = JSONObject.quote(classId)
+        val safeStatus = JSONObject.quote(status)
+        runOnUiThread {
+            uiWebView.evaluateJavascript("initApp($safeJson, $safeClass, $safeStatus)", null)
         }
     }
 
     private fun fetchText(urlString: String): String {
         val conn = URL(urlString).openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 8000
+        conn.connectTimeout = 10000
+        conn.readTimeout = 10000
         conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android)")
         return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
     }
-
-    private fun getAppHtml(): String = """
-        <!DOCTYPE html>
-        <html lang="ru">
-        <head>
-          <meta charset="UTF-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-          <style>
-            :root { --bg:#f3f5f9; --card:#fff; --text:#1a1d24; --primary:#2563eb; }
-            * { box-sizing:border-box; margin:0; padding:0; font-family:-apple-system,Roboto,sans-serif; }
-            body { background:var(--bg); color:var(--text); padding:12px; }
-            .header { background:var(--card); border-radius:16px; padding:14px 16px; margin-bottom:12px; }
-            .top { display:flex; justify-content:space-between; align-items:center; }
-            .title { font-size:20px; font-weight:700; }
-            .status { font-size:12px; color:var(--primary); background:#eff6ff; padding:4px 8px; border-radius:8px; }
-            .card { background:var(--card); border-radius:14px; padding:12px 14px; margin-top:8px; font-size:12px; white-space:pre-wrap; word-break:break-all; }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div class="top">
-              <div class="title">Лицей № 1</div>
-              <div class="status" id="status">Скачивание текста...</div>
-            </div>
-          </div>
-          <div class="card" id="content">Запрос данных без тяжелого движка...</div>
-
-          <script>
-            function showResult(text) {
-              document.getElementById('status').innerText = 'Готово ✓';
-              document.getElementById('content').innerText = text;
-            }
-          </script>
-        </body>
-        </html>
-    """.trimIndent()
 }
