@@ -27,15 +27,17 @@
     .badge-update { font-size: 11px; color: var(--muted); background: var(--bg); padding: 5px 8px; border-radius: 8px; text-align: right; line-height: 1.2; }
     .refresh-btn { border: none; background: var(--primary-soft); color: var(--primary); font-size: 16px; width: 32px; height: 32px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 
-    .days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-    .day-btn { border: 1px solid var(--border); background: #fff; border-radius: 12px; padding: 7px 0; text-align: center; cursor: pointer; transition: 0.15s; }
-    .day-btn span { display: block; font-size: 11px; color: var(--muted); }
-    .day-btn strong { font-size: 14px; color: var(--text); }
-    .day-btn.active { background: var(--primary); border-color: var(--primary); }
+    .days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
+    .day-btn { border: 1.5px solid #cbd5e1; background: #f1f5f9; border-radius: 13px; padding: 8px 0; text-align: center; cursor: pointer; transition: 0.15s; }
+    .day-btn span { display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 1px; }
+    .day-btn strong { font-size: 14px; font-weight: 700; color: #0f172a; }
+    .day-btn.has-ex { background: #fffbeb; border-color: #fcd34d; }
+    .day-btn.active { background: var(--primary); border-color: var(--primary); box-shadow: 0 3px 8px rgba(37, 99, 235, 0.28); }
     .day-btn.active span, .day-btn.active strong { color: #fff; }
-    .dot { width: 5px; height: 5px; background: var(--sub-border); border-radius: 50%; margin: 3px auto 0; opacity: 0; }
+    .dot { width: 6px; height: 6px; background: #f59e0b; border-radius: 50%; margin: 4px auto 0; opacity: 0; }
     .day-btn.has-ex .dot { opacity: 1; }
     .day-btn.active .dot { background: #fff; }
+
 
     .list { display: flex; flex-direction: column; gap: 8px; }
     .card { background: var(--card); border-radius: 15px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.03); border-left: 4px solid transparent; }
