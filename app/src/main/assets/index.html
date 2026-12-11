@@ -129,7 +129,20 @@
   <div class="list" id="lessonsList">
     <div class="empty">Загружаем расписание Лицея № 1...</div>
   </div>
-    <script>
+    <div class="modal-backdrop" id="schoolModal">
+    <div class="modal-box">
+      <div class="modal-title">Выбор школы</div>
+      <div class="modal-desc">Нажмите на сохранённую школу или введите новый ID из ссылки Ника-Софт (например: <b>95807346</b>).</div>
+      <div class="saved-list" id="savedSchoolsList"></div>
+      <input id="schoolInput" class="modal-input" type="tel" inputmode="numeric" placeholder="Новый ID школы..." />
+      <div class="modal-actions">
+        <button class="btn-secondary" id="cancelModalBtn" onclick="closeSchoolModal()">Отмена</button>
+        <button class="btn-primary" onclick="submitSchoolId()">Добавить</button>
+      </div>
+    </div>
+  </div>
+ 
+  <script>
     let rawData = null;
     let currentClassId = "030";
     let currentDay = 1;
