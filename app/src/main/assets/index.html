@@ -102,6 +102,13 @@
 
     .break { text-align: center; font-size: 11px; color: var(--muted); padding: 2px 0; }
     .empty { text-align: center; padding: 40px 16px; color: var(--muted); font-size: 15px; background: var(--card); border-radius: 16px; }
+    .saved-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; max-height: 180px; overflow-y: auto; }
+    .saved-item { display: flex; align-items: center; justify-content: space-between; background: var(--bg); border: 1.5px solid var(--day-border); border-radius: 12px; padding: 8px 10px; cursor: pointer; }
+    .saved-item.active { border-color: var(--primary); background: var(--primary-soft); }
+    .saved-info { flex: 1; min-width: 0; padding-right: 8px; }
+    .saved-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .saved-id { font-size: 11px; color: var(--muted); }
+    .saved-del { border: none; background: transparent; color: var(--muted); font-size: 16px; padding: 4px 8px; cursor: pointer; }
   </style>
 
 </head>
