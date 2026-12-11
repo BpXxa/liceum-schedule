@@ -109,15 +109,30 @@
     .saved-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .saved-id { font-size: 11px; color: var(--muted); }
     .saved-del { border: none; background: transparent; color: var(--muted); font-size: 16px; padding: 4px 8px; cursor: pointer; }
+    .left-tools { display: flex; align-items: center; gap: 6px; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100; }
+    .modal-backdrop.open { display: flex; }
+    .modal-box { background: var(--card); color: var(--text); width: 100%; max-width: 360px; border-radius: 20px; padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.25); }
+    .modal-title { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+    .modal-desc { font-size: 13px; color: var(--muted); line-height: 1.4; margin-bottom: 14px; }
+    .modal-input { width: 100%; font-size: 18px; font-weight: 600; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--day-border); background: var(--bg); color: var(--text); outline: none; margin-bottom: 14px; }
+    .modal-input:focus { border-color: var(--primary); }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+    .btn-secondary { border: none; background: var(--bg); color: var(--muted); font-size: 14px; font-weight: 600; padding: 10px 14px; border-radius: 12px; cursor: pointer; }
+    .btn-primary { border: none; background: var(--primary); color: #fff; font-size: 14px; font-weight: 600; padding: 10px 16px; border-radius: 12px; cursor: pointer; }
   </style>
 
 </head>
 <body>
   <div class="header">
     <div class="top-bar">
-      <select id="classSelect" class="class-select" onchange="onClassChange(this.value)">
-        <option value="030">8ит</option>
-      </select>
+           <div class="left-tools">
+        <select id="classSelect" class="class-select" onchange="onClassChange(this.value)">
+          <option value="">Класс</option>
+        </select>
+        <button class="refresh-btn" onclick="openSchoolModal()" title="Сменить школу">⚙</button>
+      </div>
+
       <div class="right-tools">
         <div class="badge-update" id="statusBadge">Загрузка...</div>
         <button class="refresh-btn" onclick="triggerRefresh()" title="Обновить">↻</button>
@@ -144,6 +159,7 @@
  
   <script>
     let rawData = null;
+    let currentSchoolId = "";
     let currentClassId = "030";
     let currentDay = 1;
     let activePeriod = null;
@@ -189,9 +205,103 @@
       renderAll();
     }
 
-    function initApp(jsonStr, savedClass, statusMsg) {
+    function getSavedSchools() {
+      try {
+        return JSON.parse(localStorage.getItem("saved_schools") || "[]");
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function upsertSavedSchool(id, name) {
+      if (!id) return;
+      const list = getSavedSchools();
+      const idx = list.findIndex(function(item) { return item.id === id; });
+      if (idx >= 0) {
+        if (name) list[idx].name = name;
+      } else {
+        list.unshift({ id: id, name: name || ("Школа № " + id) });
+      }
+      localStorage.setItem("saved_schools", JSON.stringify(list));
+    }
+
+    function deleteSavedSchool(e, id) {
+      e.stopPropagation();
+      const list = getSavedSchools().filter(function(item) { return item.id !== id; });
+      localStorage.setItem("saved_schools", JSON.stringify(list));
+      renderSavedSchools();
+    }
+
+    function selectSavedSchool(id) {
+      currentSchoolId = id;
+      closeSchoolModal();
+      setStatus("Загрузка...");
+      document.getElementById("lessonsList").innerHTML =
+        '<div class="empty">Загружаем расписание...</div>';
+      if (window.AndroidApp && AndroidApp.saveSchoolId) {
+        AndroidApp.saveSchoolId(id);
+      }
+    }
+
+    function renderSavedSchools() {
+      const box = document.getElementById("savedSchoolsList");
+      const list = getSavedSchools();
+      if (!list.length) {
+        box.style.display = "none";
+        box.innerHTML = "";
+        return;
+      }
+      box.style.display = "flex";
+      box.innerHTML = list.map(function(item) {
+        const activeCls = item.id === currentSchoolId ? "active" : "";
+        return '<div class="saved-item ' + activeCls + '" onclick="selectSavedSchool(\'' + item.id + '\')">' +
+          '<div class="saved-info">' +
+            '<div class="saved-name">' + item.name + '</div>' +
+            '<div class="saved-id">ID: ' + item.id + '</div>' +
+          '</div>' +
+          '<button class="saved-del" onclick="deleteSavedSchool(event, \'' + item.id + '\')" title="Удалить">✕</button>' +
+        '</div>';
+      }).join("");
+    }
+
+    function askSchoolId(existingId) {
+      currentSchoolId = existingId || "";
+      setStatus("Укажите школу");
+      openSchoolModal(true);
+    }
+
+    function openSchoolModal(isFirstRun) {
+      const modal = document.getElementById("schoolModal");
+      const input = document.getElementById("schoolInput");
+      const cancelBtn = document.getElementById("cancelModalBtn");
+      renderSavedSchools();
+      input.value = "";
+      cancelBtn.style.display = (!currentSchoolId && isFirstRun) ? "none" : "inline-block";
+      modal.classList.add("open");
+      if (!getSavedSchools().length) {
+        setTimeout(function() { input.focus(); }, 100);
+      }
+    }
+
+    function closeSchoolModal() {
+      document.getElementById("schoolModal").classList.remove("open");
+    }
+
+    function submitSchoolId() {
+      const val = document.getElementById("schoolInput").value.replace(/\D/g, "");
+      if (!val) return;
+      upsertSavedSchool(val, "");
+      selectSavedSchool(val);
+    }
+
+    function initApp(jsonStr, savedClass, statusMsg, schoolId) {
       try {
         rawData = typeof jsonStr === "string" ? JSON.parse(jsonStr) : jsonStr;
+        if (schoolId) {
+          currentSchoolId = schoolId;
+          const sName = rawData.SCHOOL_NAME || rawData.TITLE || "";
+          upsertSavedSchool(schoolId, sName);
+        }
         if (savedClass) currentClassId = savedClass;
         setStatus(statusMsg || "Актуально");
         populateClasses();
