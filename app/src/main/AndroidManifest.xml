@@ -6,11 +6,11 @@
 
     <application
         android:allowBackup="true"
-        android:label="Расписание Лицей № 1"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Расписание"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.Light.NoActionBar"
         android:usesCleartextTraffic="true">
-
         <activity
             android:name=".MainActivity"
             android:exported="true">
