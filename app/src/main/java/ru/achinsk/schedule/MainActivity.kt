@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity() {
     private fun loadSchedule(forceRefresh: Boolean) {
         val prefs = getSharedPreferences("nika_prefs", Context.MODE_PRIVATE)
         val cachedJson = prefs.getString("nika_json", null)
-        val savedClass = prefs.getString("selected_class", "030") ?: "030"
+        val savedClass = prefs.getString("selected_class", "") ?: ""
 
         if (!forceRefresh && cachedJson != null) {
             sendDataToUi(cachedJson, savedClass, "Из кэша...")
@@ -57,18 +57,19 @@ class MainActivity : AppCompatActivity() {
 
         thread {
             try {
-                val baseUrl = "http://nikasoft.ru"
+                val baseUrl = "https://raspisanie.nikasoft.ru/"
                 val html = fetchText(baseUrl + "95807346.html?t=" + System.currentTimeMillis())
 
-                // Ищем скрипт вида 95807346_data_...js или любой .js с данными
-                val dataSrcRegex = Regex("""src=["']([^"']*(?:95807346|data)[^"']*\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
-                val match = dataSrcRegex.find(html)
-                    ?: throw Exception("Файл данных не найден в HTML")
+                // Находим подключённый .js файл с данными школы на странице 95807346.html
+                val dataSrcRegex = Regex("""<script[^>]+src=["']([^"']+\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
+                val scripts = dataSrcRegex.findAll(html).map { it.groupValues[1] }.toList()
+                val dataRelUrl = scripts.firstOrNull { it.contains("95807346") || it.contains("data", ignoreCase = true) }
+                    ?: scripts.firstOrNull()
+                    ?: throw Exception("JS-файл не найден на странице")
 
-                val dataRelUrl = match.groupValues[1]
                 val dataFullUrl = when {
                     dataRelUrl.startsWith("http") -> dataRelUrl
-                    dataRelUrl.startsWith("//") -> "http:$dataRelUrl"
+                    dataRelUrl.startsWith("//") -> "https:$dataRelUrl"
                     else -> baseUrl + dataRelUrl.removePrefix("/")
                 }
 
@@ -76,7 +77,7 @@ class MainActivity : AppCompatActivity() {
 
                 val startIndex = rawJs.indexOf('{')
                 val endIndex = rawJs.lastIndexOf('}')
-                if (startIndex == -1 || endIndex == -1) throw Exception("Ошибка формата данных")
+                if (startIndex == -1 || endIndex == -1) throw Exception("В файле $dataRelUrl нет JSON")
 
                 val pureJson = rawJs.substring(startIndex, endIndex + 1)
 
@@ -101,10 +102,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun fetchText(urlString: String): String {
-        val conn = URL(urlString).openConnection() as HttpURLConnection
-        conn.connectTimeout = 10000
-        conn.readTimeout = 10000
-        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android)")
-        return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        var currentUrl = urlString
+        for (i in 0..4) {
+            val conn = URL(currentUrl).openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 10000
+            conn.readTimeout = 10000
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android)")
+            val code = conn.responseCode
+            if (code in 301..308) {
+                val location = conn.getHeaderField("Location") ?: break
+                currentUrl = URL(URL(currentUrl), location).toString()
+                continue
+            }
+            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }
+        throw Exception("Слишком много редиректов")
     }
 }
