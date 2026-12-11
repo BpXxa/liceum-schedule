@@ -83,23 +83,27 @@
   <div class="list" id="lessonsList">
     <div class="empty">Загружаем расписание Лицея № 1...</div>
   </div>
-  <script>
+    <script>
     let rawData = null;
     let currentClassId = "030";
     let currentDay = 1;
     let activePeriod = null;
+    let weekDates = {};
 
     const DAY_NAMES = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
     const BREAKS = {
-      1: "Перемена 15 мин",
-      2: "Перемена 20 мин",
+      1: "Перемена 10 мин",
+      2: "Перемена 15 мин",
       3: "Перемена 20 мин",
-      4: "Перемена 10 мин",
-      5: "Перемена 15 мин",
-      6: "Перемена 10 мин"
+      4: "Перемена 20 мин",
+      5: "Перемена 10 мин",
+      6: "Перемена 10 мин",
+      7: "Перемена 10 мин",
+      8: "Перемена 15 мин",
+      9: "Перемена 15 мин"
     };
 
-    window.addEventListener("DOMContentLoaded", () => {
+    window.addEventListener("DOMContentLoaded", function() {
       const jsDay = new Date().getDay();
       if (jsDay >= 1 && jsDay <= 5) currentDay = jsDay;
       if (window.AndroidApp && AndroidApp.onPageReady) {
@@ -132,26 +136,26 @@
         if (savedClass) currentClassId = savedClass;
         setStatus(statusMsg || "Актуально");
         populateClasses();
-        detectActivePeriod();
+        detectActivePeriodAndDates();
         renderAll();
       } catch (e) {
         setStatus("Ошибка JSON");
         document.getElementById("lessonsList").innerHTML =
-          `<div class="empty">Не удалось разобрать данные: ${e.message}</div>`;
+          '<div class="empty">Ошибка данных: ' + e.message + '</div>';
       }
     }
 
     function populateClasses() {
       const select = document.getElementById("classSelect");
       const classes = rawData.CLASSES || {};
-      const entries = Object.entries(classes).sort((a, b) =>
-        String(a[1]).localeCompare(String(b[1]), "ru", { numeric: true })
-      );
+      const entries = Object.entries(classes).sort(function(a, b) {
+        return String(a[1]).localeCompare(String(b[1]), "ru", { numeric: true });
+      });
       if (!entries.length) return;
 
-      select.innerHTML = entries
-        .map(([id, name]) => `<option value="${id}">${name}</option>`)
-        .join("");
+      select.innerHTML = entries.map(function(pair) {
+        return '<option value="' + pair[0] + '">' + pair[1] + '</option>';
+      }).join("");
 
       if (classes[currentClassId]) {
         select.value = currentClassId;
@@ -161,180 +165,72 @@
       }
     }
 
-    function detectActivePeriod() {
+    function parseRuDate(str) {
+      if (!str) return null;
+      const p = str.split(".");
+      if (p.length !== 3) return null;
+      return new Date(Number(p[2]), Number(p[1]) - 1, Number(p[0]));
+    }
+
+    function formatDateFull(dt) {
+      const dd = String(dt.getDate()).padStart(2, "0");
+      const mm = String(dt.getMonth() + 1).padStart(2, "0");
+      return dd + "." + mm + "." + dt.getFullYear();
+    }
+
+    function formatDateShort(dt) {
+      const dd = String(dt.getDate()).padStart(2, "0");
+      const mm = String(dt.getMonth() + 1).padStart(2, "0");
+      return dd + "." + mm;
+    }
+
+    function detectActivePeriodAndDates() {
       const periods = rawData.PERIODS || {};
       const keys = Object.keys(periods);
-      activePeriod = keys.length ? keys[keys.length - 1] : null;
-    }
+      if (!keys.length) return;
 
-    function getDayDates() {
-      const res = {};
-      if (!activePeriod || !rawData.PERIODS || !rawData.PERIODS[activePeriod]) return res;
-      const p = rawData.PERIODS[activePeriod];
-      const startStr = p.b || p.begin;
-      if (!startStr) return res;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
 
-      const parts = startStr.split(".");
-      if (parts.length !== 3) return res;
-      const baseDate = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+      let foundKey = null;
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        const b = parseRuDate(periods[k].b);
+        const e = parseRuDate(periods[k].e);
+        if (b && e && today >= b && today <= e) {
+          foundKey = k;
+          break;
+        }
+      }
+      if (!foundKey) {
+        foundKey = keys.sort(function(a, b) { return Number(b) - Number(a); })[0];
+      }
+      activePeriod = foundKey;
 
+      const monday = new Date(today);
+      const dayOfWeek = monday.getDay() || 7;
+      monday.setDate(monday.getDate() - (dayOfWeek - 1));
+
+      weekDates = {};
       for (let d = 1; d <= 5; d++) {
-        const dt = new Date(baseDate);
-        dt.setDate(baseDate.getDate() + (d - 1));
-        const dd = String(dt.getDate()).padStart(2, "0");
-        const mm = String(dt.getMonth() + 1).padStart(2, "0");
-        res[d] = `${dd}.${mm}`;
+        const dt = new Date(monday);
+        dt.setDate(monday.getDate() + (d - 1));
+        weekDates[d] = {
+          short: formatDateShort(dt),
+          full: formatDateFull(dt),
+          period: findPeriodForDate(dt) || activePeriod
+        };
       }
-      return res;
     }
 
-    function getDayLessons(dayNum) {
-      if (!rawData) return [];
-      const sched = (rawData.CLASS_SCHEDULE && activePeriod && rawData.CLASS_SCHEDULE[activePeriod])
-        ? (rawData.CLASS_SCHEDULE[activePeriod][currentClassId] || {})
-        : {};
-      const exRoot = (rawData.CLASS_EXCHANGE && activePeriod && rawData.CLASS_EXCHANGE[activePeriod])
-        ? (rawData.CLASS_EXCHANGE[activePeriod][currentClassId] || {})
-        : {};
-
-      const lessonNums = new Set();
-      Object.keys(sched).forEach(k => {
-        if (k.startsWith(dayNum + "_")) lessonNums.add(Number(k.split("_")[1]));
-      });
-      Object.keys(exRoot).forEach(k => {
-        if (k.startsWith(dayNum + "_")) lessonNums.add(Number(k.split("_")[1]));
-      });
-
-      const sortedNums = Array.from(lessonNums).sort((a, b) => a - b);
-      return sortedNums.map(num => {
-        const key = `${dayNum}_${num}`;
-        const baseItem = sched[key];
-        const exItem = exRoot[key];
-        return buildLessonRows(num, baseItem, exItem);
-      }).filter(item => item.rows.length > 0);
-    }
-
-    function buildLessonRows(num, baseItem, exItem) {
-      const subjects = rawData.SUBJECTS || {};
-      const teachers = rawData.TEACHERS || {};
-      const rooms = rawData.ROOMS || {};
-      const groups = rawData.GROUPS || {};
-
-      const parseEntry = (entry, isSub = false) => {
-        if (!entry) return [];
-        const sArr = Array.isArray(entry.s) ? entry.s : (entry.s ? [entry.s] : []);
-        const tArr = Array.isArray(entry.t) ? entry.t : (entry.t ? [entry.t] : []);
-        const rArr = Array.isArray(entry.r) ? entry.r : (entry.r ? [entry.r] : []);
-        const gArr = Array.isArray(entry.g) ? entry.g : (entry.g ? [entry.g] : []);
-
-        if (sArr.length === 0 && isSub) {
-          return [{ subject: "Урок отменён", teacher: "", room: "—", group: "", isSub: false, isCancel: true }];
-        }
-
-        return sArr.map((sId, idx) => ({
-          subject: subjects[sId] || "Предмет",
-          teacher: teachers[tArr[idx]] || "",
-          room: rooms[rArr[idx]] || "—",
-          group: gArr[idx] && groups[gArr[idx]] ? groups[gArr[idx]] : "",
-          isSub,
-          isCancel: false
-        }));
-      };
-
-      if (exItem !== undefined) {
-        const subRows = parseEntry(exItem, true);
-        if (subRows.length === 1 && subRows[0].isCancel && baseItem) {
-          const orig = parseEntry(baseItem, false).map(r => ({ ...r, isCancel: true }));
-          return { num, rows: orig, hasSub: true, isCancel: true };
-        }
-        return { num, rows: subRows, hasSub: true, isCancel: subRows.every(r => r.isCancel) };
+    function findPeriodForDate(dt) {
+      const periods = rawData.PERIODS || {};
+      const keys = Object.keys(periods);
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        const b = parseRuDate(periods[k].b);
+        const e = parseRuDate(periods[k].e);
+        if (b && e && dt >= b && dt <= e) return k;
       }
-
-      return { num, rows: parseEntry(baseItem, false), hasSub: false, isCancel: false };
+      return null;
     }
-
-    function renderAll() {
-      renderDaysBar();
-      renderLessons();
-    }
-
-    function renderDaysBar() {
-      const bar = document.getElementById("daysBar");
-      const dates = getDayDates();
-      let html = "";
-
-      for (let d = 1; d <= 5; d++) {
-        const dayLessons = getDayLessons(d);
-        const hasEx = dayLessons.some(l => l.hasSub);
-        const activeCls = d === currentDay ? "active" : "";
-        const exCls = hasEx ? "has-ex" : "";
-        html += `
-          <div class="day-btn ${activeCls} ${exCls}" onclick="selectDay(${d})">
-            <span>${DAY_NAMES[d - 1]}</span>
-            <strong>${dates[d] || d}</strong>
-            <div class="dot"></div>
-          </div>
-        `;
-      }
-      bar.innerHTML = html;
-    }
-
-    function selectDay(d) {
-      currentDay = d;
-      renderAll();
-    }
-
-    function renderLessons() {
-      const list = document.getElementById("lessonsList");
-      const lessons = getDayLessons(currentDay);
-      const times = rawData.LESSON_TIME || {};
-
-      if (!lessons.length) {
-        list.innerHTML = `<div class="empty">На этот день уроков нет 🎉</div>`;
-        return;
-      }
-
-      let html = "";
-      lessons.forEach((lesson, idx) => {
-        const tObj = times[lesson.num] || {};
-        const startT = tObj.b || "";
-        const endT = tObj.e || "";
-        const cardCls = lesson.isCancel ? "cancel" : (lesson.hasSub ? "sub" : "");
-
-        const rowsHtml = lesson.rows.map(r => `
-          <div class="row">
-            <div>
-              <div class="subject">
-                ${r.group ? `<span class="tag tag-group">${r.group}</span>` : ""}
-                ${r.subject}
-                ${r.isSub ? `<span class="tag tag-sub">Замена</span>` : ""}
-                ${r.isCancel ? `<span class="tag tag-cancel">Отмена</span>` : ""}
-              </div>
-              ${r.teacher ? `<div class="teacher">${r.teacher}</div>` : ""}
-            </div>
-            <div class="room">${r.room}</div>
-          </div>
-        `).join(`<div class="divider"></div>`);
-
-        html += `
-          <div class="card ${cardCls}">
-            <div class="time-col">
-              <div class="lesson-num">${lesson.num}</div>
-              <div class="time">${startT}<br>${endT}</div>
-            </div>
-            <div class="info-col">
-              ${rowsHtml}
-            </div>
-          </div>
-        `;
-
-        if (idx < lessons.length - 1 && BREAKS[lesson.num]) {
-          html += `<div class="break">${BREAKS[lesson.num]}</div>`;
-        }
-      });
-
-      list.innerHTML = html;
-    }
-  </script>
-</body>
-</html>
